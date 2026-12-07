@@ -78,7 +78,7 @@ input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius
   </div>
   <button class="pass" data-act="pass" id="passBtn">合格 · 无缺陷 · Ⅰ级<small>点一下记录这张，自动跳到下一张</small></button>
   <div class="row2">
-    <button class="defbtn" data-act="def" id="defBtn">有缺陷，详细记录</button>
+    <button class="defbtn" data-act="def" id="defBtn">有缺陷，记录详情</button>
     <button class="undo" data-act="undo">撤销上一条</button>
   </div>
 
@@ -219,7 +219,7 @@ function renderLog(){
   const b=cur(),F=b.films,n=F.length;
   const pages=Math.max(1,Math.ceil(n/20)),bad=F.filter(f=>f.g>1).length;
   $('#prog').textContent=n?`共 ${n} 张 · ${pages} 页 · ${bad?bad+' 张非Ⅰ级':'全部Ⅰ级'}`:'还没有记录';
-  if(!n){$('#tw').innerHTML='<div class="empty">评一张，点一下左边的大按钮，这里就会出现一行。</div>';return}
+  if(!n){$('#tw').innerHTML='<div class="empty">评一张，点一下蓝色大按钮，这里就会出现一行。</div>';return}
   let rows='';
   F.forEach((f,i)=>{
     if(i%20===0)rows+=`<tr class="pg"><td colspan="4">第 ${i/20+1} 页</td></tr>`;

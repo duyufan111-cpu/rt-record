@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>射线评片记录</title>
+<meta name="claude:search" content="An iPad-friendly tool for logging X-ray weld film evaluations as they are read. The reader sets the job header once, taps one big button for each film with no defects, records defect types and grade when needed, and exports the record in the paper form's layout for printing, or as a CSV. Looks like a lit film viewer beside a ruled log sheet; also called an RT evaluation log or radiographic inspection record.">
+<style>
+/* VOICE: quiet workshop tool, fast, big targets, nothing decorative
+   IDEA: a film viewer (lightbox) beside the carbon-copy log sheet
+   PICTURE: the lit viewer showing the current film number, the one-tap pass button under it
+   COLOUR: paper white, ballpoint blue ink as the lead, carbon-copy pink for defects
+   TYPE: system CJK sans, big tabular film number; LAYOUT: viewer left, log right, stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ed,#0f1318);--card:light-dark(#fff,#171c23);--ink:light-dark(#151922,#e9ecf1);--mute:light-dark(#5b6270,#9aa3af);--line:light-dark(#dedad1,#2b323c);--blue:light-dark(#1f3f9e,#8ea7ff);--blueInk:light-dark(#fff,#0d1220);--pink:light-dark(#f7cfdc,#4d2433);--pinkInk:light-dark(#7a1f3d,#ffc2d4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 10px;font-size:16px;width:100%}
+.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:14px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--card)}
+.top h1{font-size:20px;margin:0;line-height:1.2}
+.hsum{flex:1 1 320px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+.hsum b{font-size:17px}.hsum span{font-size:14px;color:var(--mute)}
+.tbtns{display:flex;gap:8px;flex-wrap:wrap}
+.warn{background:var(--pink);color:var(--pinkInk);padding:8px max(3vw,14px);font-size:14px}
+</style>
+<header class="top">
+  <h1>射线评片记录</h1>
+  <div class="hsum" id="hsum"></div>
+  <div class="tbtns">
+    <button data-act="head">编辑表头</button>
+    <button data-act="books">记录本</button>
+  </div>
+</header>
+<div class="warn" id="warn" hidden>这台设备没法保存数据，刷新页面会丢失，请及时导出备份。</div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;padding:18px max(3vw,14px);max-width:1320px;margin:0 auto}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.viewer{background:#0c0f14;border-radius:18px;padding:16px;color:#e9ecf1;box-shadow:0 12px 30px -18px #000}
+.lit{position:relative;border-radius:10px;padding:22px 18px 18px;background:radial-gradient(120% 90% at 50% 40%,#ffffff,#e7edf5 60%,#c9d3df);color:#0e1520;box-shadow:inset 0 0 0 6px #1a2029,0 0 40px -6px #bcd3ff80}
+.lit label{font-size:13px;color:#4a5566;display:block;margin-bottom:4px}
+#fno{font-size:clamp(34px,6vw,54px);font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;border:0;background:transparent;padding:0;min-height:64px;color:#0e1520}
+.mode{font-size:14px;margin-top:6px;color:#7a1f3d;font-weight:600}
+.steps{display:flex;flex-wrap:wrap;gap:10px 18px;margin:14px 0 4px;align-items:center}
+.st{display:flex;align-items:center;gap:6px;font-size:14px;color:#b8c1cd}
+.st button{background:#1d232d;border-color:#2e3743;color:#fff;min-width:44px;padding:0;font-size:20px}
+.st output{min-width:2.4em;text-align:center;font-size:18px;color:#fff;font-variant-numeric:tabular-nums}
+.st input{width:4.6em;background:#1d232d;border-color:#2e3743;color:#fff;text-align:center}
+.pass{display:block;width:100%;margin-top:14px;min-height:76px;border:0;border-radius:14px;background:var(--blue);color:var(--blueInk);font-size:22px;font-weight:700}
+:root .viewer .pass{background:#2f56d0;color:#fff}
+.pass small{display:block;font-size:13px;font-weight:400;opacity:.85}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.defbtn{background:#3a1a26;border-color:#6b2f45;color:#ffd3e0;min-height:56px;font-size:17px}
+.undo{background:#1d232d;border-color:#2e3743;color:#dfe5ee;min-height:56px}
+</style>
+<main class="main">
+<section class="viewer" aria-label="当前底片">
+  <div class="lit">
+    <label for="fno">底片编号（可直接改）</label>
+    <input id="fno" autocomplete="off" inputmode="text">
+    <div class="mode" id="mode" hidden></div>
+  </div>
+  <div class="steps">
+    <div class="st">焊口 <button data-act="j-" aria-label="上一道焊口">−</button><output id="jv"></output><button data-act="j+" aria-label="下一道焊口">+</button></div>
+    <div class="st">片号 <button data-act="n-" aria-label="片号减一">−</button><output id="nv"></output><button data-act="n+" aria-label="片号加一">+</button></div>
+    <label class="st">中段 <input id="mid" autocomplete="off"></label>
+    <label class="st">每口张数 <input id="per" type="number" min="0" inputmode="numeric"></label>
+  </div>
+  <button class="pass" data-act="pass" id="passBtn">合格 · 无缺陷 · Ⅰ级<small>点一下记录这张，自动跳到下一张</small></button>
+  <div class="row2">
+    <button class="defbtn" data-act="def" id="defBtn">有缺陷，详细记录</button>
+    <button class="undo" data-act="undo">撤销上一条</button>
+  </div>
+
+<style>
+.dp{margin-top:14px;background:#151a22;border:1px solid #2e3743;border-radius:14px;padding:14px}
+.dp h2{font-size:16px;margin:0 0 10px;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#1d232d;border-color:#2e3743;color:#dfe5ee}
+.chip[aria-pressed=true]{background:#f7cfdc;color:#5a1530;border-color:#f7cfdc;font-weight:600}
+.dp .f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+@media(max-width:520px){.dp .f{grid-template-columns:minmax(0,1fr)}}
+.dp label{font-size:13px;color:#b8c1cd;display:block}
+.dp input{background:#0f1319;border-color:#2e3743;color:#fff;margin-top:4px}
+.seg{display:flex;gap:6px;margin-top:4px}.seg button{flex:1;background:#1d232d;border-color:#2e3743;color:#dfe5ee;font-size:18px}
+.seg button[aria-pressed=true]{background:#2f56d0;border-color:#2f56d0;color:#fff;font-weight:700}
+.hint{font-size:13px;color:#ffc2d4;margin:8px 0 0;min-height:1.2em}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts .go{background:#2f56d0;border-color:#2f56d0;color:#fff;font-weight:700;flex:1 1 140px}
+.acts button{background:#1d232d;border-color:#2e3743;color:#dfe5ee}
+.acts .del{color:#ffb3c7;border-color:#6b2f45}
+</style>
+  <div class="dp" id="dp" hidden>
+    <h2>缺陷情况</h2>
+    <div class="chips" id="chips"></div>
+    <div class="f">
+      <label>缺陷定量（尺寸/点数）<input id="dq" autocomplete="off" placeholder="例：Φ2 两点"></label>
+      <label>缺陷位置<input id="dpos" autocomplete="off" placeholder="例：距基准 120mm"></label>
+      <div><label>级别</label><div class="seg" id="seg"></div></div>
+      <label>备注<input id="dnote" autocomplete="off" placeholder="例：返修后复拍"></label>
+    </div>
+    <p class="hint" id="hint"></p>
+    <div class="acts" id="acts"></div>
+  </div>
+</section>
+
+<style>
+.log{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;max-height:calc(100vh - 120px);min-height:420px}
+@media(max-width:900px){.log{max-height:none}}
+.lh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline}
+.lh h2{margin:0;font-size:18px}
+.prog{font-size:14px;color:var(--mute)}
+.tw{overflow:auto;margin-top:10px;flex:1;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;padding:8px 6px;position:sticky;top:0;background:var(--card)}
+td{padding:0 6px;height:46px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.d{white-space:normal;line-height:1.3}
+td.g{font-weight:700;text-align:center;width:3em}
+tr.f{cursor:pointer}tr.f:hover td{background:light-dark(#f2f4fa,#1c222b)}
+tr.bad td{background:var(--pink);color:var(--pinkInk)}
+tr.ed td{outline:2px solid var(--blue);outline-offset:-2px}
+tr.pg td{height:34px;font-size:13px;color:var(--mute);background:light-dark(#f7f6f2,#13171d);font-weight:600}
+.empty{padding:40px 10px;text-align:center;color:var(--mute)}
+.ex{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ex .pri{background:var(--blue);color:var(--blueInk);border-color:var(--blue);font-weight:700}
+.note{font-size:12.5px;color:var(--mute);margin:10px 0 0}
+</style>
+<section class="log" aria-label="本次记录">
+  <div class="lh"><h2>本次记录</h2><span class="prog" id="prog"></span></div>
+  <div class="tw" id="tw"></div>
+  <div class="ex">
+    <button class="pri" data-act="xhtml">导出打印表格</button>
+    <button data-act="xcsv">导出 Excel (CSV)</button>
+    <button data-act="backup">备份 / 恢复</button>
+  </div>
+  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张。点表格里任意一行可以修改。</p>
+</section>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:9;overflow:auto}
+.modal[hidden]{display:none}
+.sheet{background:var(--card);color:var(--ink);border-radius:16px;padding:18px;width:min(760px,100%);box-shadow:0 20px 60px -20px #000}
+.sheet h2{margin:0 0 12px;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.grid label{font-size:13px;color:var(--mute)}
+.sheet .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;justify-content:flex-end}
+.sheet .pri{background:var(--blue);color:var(--blueInk);border-color:var(--blue);font-weight:700}
+.tpl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}
+.tpl select{flex:1 1 220px;width:auto}
+.bk{display:flex;flex-direction:column;gap:8px}
+.bk .it{display:flex;gap:8px;align-items:center}
+.bk .it button:first-child{flex:1;text-align:left;padding:8px 14px;line-height:1.35}
+.bk .on{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.sheet textarea{min-height:140px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;z-index:10;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const R=['','Ⅰ','Ⅱ','Ⅲ','Ⅳ'];
+const DT=['裂纹','未焊透','未熔合','圆形缺陷','条形缺陷','其它'];
+const SEVERE=['裂纹','未焊透','未熔合'];
+const HF=[['wt','委托单号'],['date','评定日期'],['name','产品名称'],['code','产品编号'],['mat','材质'],['spec','规格 (mm)'],['film','胶片类型'],['screen','增感'],['iqi','象质指数'],['kv','管电压 (kV)'],['exp','曝光量 (mA·min)'],['ev','评定人'],['evl','评定人级别'],['rv','审核人'],['rvl','审核人级别']];
+const KEY='rt-eval-v1';
+let S=null,canSave=true;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){canSave=false}
+if(!S||!Array.isArray(S.batches))S={batches:[],cur:null,tpls:[{name:'集箱 Φ133×16 / 20G',h:{name:'集箱',mat:'20G',spec:'Φ133×16',film:'柯达AA400',screen:'铅箔',iqi:'11#',kv:'200'}}]};
+const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false;$('#warn').hidden=false}};
+const newBatch=h=>{const b={id:Date.now().toString(36),h:Object.assign({},h||{},{date:today()}),films:[],w:{j:1,mid:'1B',n:1,per:5}};S.batches.unshift(b);S.cur=b.id;store();return b};
+const cur=()=>S.batches.find(b=>b.id===S.cur)||newBatch();
+const compose=w=>`J${w.j}-${w.mid}-${w.n}`;
+const advance=w=>{w.n++;if(w.per>0&&w.n>w.per){w.j++;w.n=1}};
+let dr={d:[],q:'',pos:'',g:1,note:'',gt:false},editIdx=-1,dpOpen=false,delArm=false;
+
+const toastEl=$('#toast');let tt;
+const toast=m=>{toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),1800)};
+
+function renderHead(){
+  const h=cur().h;
+  $('#hsum').innerHTML=`<b>${esc(h.name||'未填产品名称')}</b><span>${esc([h.spec&&h.spec+' mm',h.mat,h.code].filter(Boolean).join(' · ')||'点"编辑表头"填写产品和拍片参数')}</span><span>${esc([h.wt&&'委托单 '+h.wt,h.date].filter(Boolean).join(' · '))}</span>`;
+}
+function renderNum(){
+  const w=cur().w;
+  $('#jv').textContent='J'+w.j;$('#nv').textContent=w.n;
+  if(document.activeElement!==$('#mid'))$('#mid').value=w.mid;
+  if(document.activeElement!==$('#per'))$('#per').value=w.per;
+  if(editIdx<0)$('#fno').value=compose(w);
+  const m=$('#mode');m.hidden=editIdx<0;m.textContent=editIdx<0?'':`正在修改第 ${editIdx+1} 张（第 ${Math.floor(editIdx/20)+1} 页第 ${editIdx%20+1} 行）`;
+  $('#passBtn').hidden=editIdx>=0;$('#defBtn').hidden=editIdx>=0;
+}
+function renderDp(){
+  $('#dp').hidden=!dpOpen;if(!dpOpen)return;
+  $('#chips').innerHTML=DT.map(t=>`<button class="chip" data-act="chip" data-t="${t}" aria-pressed="${dr.d.includes(t)}">${t}</button>`).join('');
+  $('#seg').innerHTML=[1,2,3,4].map(g=>`<button data-act="g" data-g="${g}" aria-pressed="${dr.g===g}">${R[g]}</button>`).join('');
+  $('#dq').value=dr.q;$('#dpos').value=dr.pos;$('#dnote').value=dr.note;
+  $('#hint').textContent=dr.d.some(t=>SEVERE.includes(t))?'有裂纹、未熔合或未焊透，已建议评 Ⅳ 级（NB/T 47013.2），可手动改。':'';
+  $('#acts').innerHTML=editIdx<0
+    ?`<button class="go" data-act="saveDef">记录这张</button><button data-act="cancel">取消</button>`
+    :`<button class="go" data-act="saveEdit">保存修改</button><button data-act="cancel">取消</button><button class="del" data-act="del">${delArm?'再点一次确认删除':'删除这张'}</button>`;
+}
+function renderLog(){
+  const b=cur(),F=b.films,n=F.length;
+  const pages=Math.max(1,Math.ceil(n/20)),bad=F.filter(f=>f.g>1).length;
+  $('#prog').textContent=n?`共 ${n} 张 · ${pages} 页 · ${bad?bad+' 张非Ⅰ级':'全部Ⅰ级'}`:'还没有记录';
+  if(!n){$('#tw').innerHTML='<div class="empty">评一张，点一下左边的大按钮，这里就会出现一行。</div>';return}
+  let rows='';
+  F.forEach((f,i)=>{
+    if(i%20===0)rows+=`<tr class="pg"><td colspan="4">第 ${i/20+1} 页</td></tr>`;
+    const desc=f.d.length?f.d.join('、')+(f.q?'：'+f.q:''):(f.q||'无');
+    rows+=`<tr class="f${f.g>1?' bad':''}${i===editIdx?' ed':''}" data-act="edit" data-i="${i}"><td class="mute">${i%20+1}</td><td>${esc(f.no)}</td><td class="d">${esc(desc)}${f.note?'<br><small class="mute">'+esc(f.note)+'</small>':''}</td><td class="g">${R[f.g]}</td></tr>`;
+  });
+  $('#tw').innerHTML=`<table><thead><tr><th>序号</th><th>底片编号</th><th>缺陷</th><th>级别</th></tr></thead><tbody>${rows}</tbody></table>`;
+  if(editIdx<0){const tw=$('#tw');tw.scrollTop=tw.scrollHeight}
+}
+const render=()=>{renderHead();renderNum();renderDp();renderLog()};
+
+function readDr(){dr.q=$('#dq').value.trim();dr.pos=$('#dpos').value.trim();dr.note=$('#dnote').value.trim()}
+function addFilm(f){
+  const b=cur();f.no=$('#fno').value.trim()||compose(b.w);f.w={...b.w};f.t=Date.now();
+  b.films.push(f);advance(b.w);store();
+  toast(`已记录 ${f.no} · ${R[f.g]}级`);
+}
+const resetDr=()=>{dr={d:[],q:'',pos:'',g:1,note:'',gt:false};dpOpen=false;delArm=false};
+
+/* modals */
+const modal=$('#modal'),sheet=$('#sheet');
+const openM=h=>{sheet.innerHTML=h;modal.hidden=false};
+const closeM=()=>{modal.hidden=true;sheet.innerHTML=''};
+modal.addEventListener('click',e=>{if(e.target===modal)closeM()});
+
+function headM(){
+  const h=cur().h;
+  openM(`<h2>表头信息</h2>
+  <div class="tpl"><select id="tsel"><option value="">从常用模板填入…</option>${S.tpls.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('')}</select><button data-act="tsave">把当前存为模板</button></div>
+  <div class="grid">${HF.map(([k,l])=>`<label>${l}<input data-h="${k}" value="${esc(h[k]||'')}" autocomplete="off"${k==='date'?' type="date"':''}></label>`).join('')}</div>
+  <div class="bar"><button data-act="close">取消</button><button class="pri" data-act="hsave">保存</button></div>`);
+  $('#tsel').addEventListener('change',e=>{const t=S.tpls[e.target.value];if(!t)return;for(const[k,v]of Object.entries(t.h)){const el=sheet.querySelector(`[data-h="${k}"]`);if(el)el.value=v}toast('已填入模板，记得保存')});
+}
+const readHead=()=>{const o={};sheet.querySelectorAll('[data-h]').forEach(el=>o[el.dataset.h]=el.value.trim());return o};
+
+function booksM(){
+  openM(`<h2>记录本</h2><p class="mute" style="margin:0 0 12px;font-size:14px">一个委托单或一批货记一本。新建会沿用当前的产品和拍片参数。</p>
+  <div class="bk">${S.batches.map(b=>`<div class="it"><button class="${b.id===S.cur?'on':''}" data-act="pick" data-id="${b.id}"><b>${esc(b.h.name||'未命名')}</b> ${esc(b.h.spec||'')}<br><small class="mute">${esc([b.h.wt&&'委托单 '+b.h.wt,b.h.date,b.films.length+' 张'].filter(Boolean).join(' · '))}</small></button><button data-act="rm" data-id="${b.id}" aria-label="删除这本">${b.armed?'确认删除':'删除'}</button></div>`).join('')}</div>
+  <div class="bar"><button data-act="close">关闭</button><button class="pri" data-act="nb">新建记录本</button></div>`);
+}
+function backupM(){
+  openM(`<h2>备份 / 恢复</h2>
+  <p class="mute" style="margin:0 0 8px;font-size:14px">下面是这台设备上所有记录本的数据。可以导出成文件或复制保存；换设备时粘贴到下框点恢复。</p>
+  <textarea readonly id="bout">${esc(JSON.stringify(S))}</textarea>
+  <div class="bar"><button data-act="copy">复制</button><button data-act="xjson">导出备份文件</button></div>
+  <textarea id="bin" placeholder="把备份内容粘贴到这里" style="margin-top:12px"></textarea>
+  <div class="bar"><button data-act="close">关闭</button><button class="pri" data-act="restore">恢复（会覆盖当前数据）</button></div>`);
+}
+
+/* exports */
+let D;
+try{if(window.claude&&typeof window.claude.use==='function'){window.claude.use('downloads').then(x=>{D=x},()=>{D=null})}else D=null}catch(e){D=null}
+async function dl(name,data,type){
+  name=name.replace(/[^\w一-龥.\- ]/g,'');
+  if(D===undefined){toast('导出功能还在加载，请几秒后再点');return}
+  if(D){try{await D.save({filename:name,data});toast('已导出')}catch(e){toast(e&&e.code==='declined'?'已取消导出':'导出没成功，请再试一次')}return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('已导出')}catch(e){toast('这里没法导出')}
+}
+const fname=(b,ext)=>`评定记录_${b.h.wt||b.h.name||'未命名'}_${b.h.date||today()}.${ext}`;
+function printDoc(b){
+  const h=b.h,F=b.films,pages=[];for(let i=0;i<Math.max(1,F.length);i+=20)pages.push(F.slice(i,i+20));
+  const c=v=>esc(v||'');
+  const pg=(p,pi)=>{
+    let rows='';for(let k=0;k<20;k++){const f=p[k];
+      rows+=f?`<tr><td>${k+1}</td><td>${c(f.no)}</td>${DT.map(t=>`<td>${f.d.includes(t)?'√':''}</td>`).join('')}<td>${c(f.q||(f.d.length?'':'无'))}</td><td>${c(f.pos)}</td><td>${R[f.g]}</td><td>${c(f.note)}</td></tr>`
+      :`<tr><td>${k+1}</td>${'<td></td>'.repeat(11)}</tr>`}
+    return `<section class="pg"><h1>X射线探伤评定记录</h1><div class="meta"><span>委托单号：${c(h.wt)}</span><span>评定日期：${c(h.date)}</span><span>第 ${pi+1} 页 共 ${pages.length} 页</span></div>
+<table class="hd"><tr><td class="l">产品名称</td><td>${c(h.name)}</td><td class="l">产品编号</td><td>${c(h.code)}</td><td class="l">材　质</td><td>${c(h.mat)}</td></tr>
+<tr><td class="l">规　格</td><td>${c(h.spec)} mm</td><td class="l">胶片类型</td><td>${c(h.film)}</td><td class="l">增　感</td><td>${c(h.screen)}</td></tr>
+<tr><td class="l">象质指数</td><td>${c(h.iqi)}</td><td class="l">管电压(kV)</td><td>${c(h.kv)}</td><td class="l">曝光量(mA分)</td><td>${c(h.exp)}</td></tr></table>
+<table class="mt"><tr><th rowspan="2" style="width:6%">序号</th><th rowspan="2" style="width:13%">底片编号</th><th colspan="8">存在缺陷情况</th><th colspan="2">评定</th></tr>
+<tr><th>裂纹</th><th>未焊透</th><th>未熔合</th><th>圆形<br>缺陷</th><th>条形<br>缺陷</th><th>其它</th><th style="width:12%">缺陷定量</th><th style="width:12%">缺陷位置</th><th style="width:6%">级别</th><th style="width:12%">备注</th></tr>${rows}</table>
+<div class="sig"><span>审核：<u>${c(h.rv)||'　　　　　'}</u></span><span>级别：<u>${c(h.rvl)||'　　　'}</u></span><span>评定：<u>${c(h.ev)||'　　　　　'}</u></span><span>级别：<u>${c(h.evl)||'　　　'}</u></span></div></section>`};
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X射线探伤评定记录 ${c(h.wt||h.name)}</title><style>
+@page{size:A4;margin:10mm 11mm}body{margin:0 auto;max-width:200mm;padding:0 4mm;color:#000;background:#fff;font-family:"Songti SC","SimSun","Noto Serif SC",serif}
+.pg{padding:4mm 0;page-break-after:always}.pg:last-child{page-break-after:auto}
+h1{text-align:center;font-size:21pt;letter-spacing:.25em;margin:0 0 4mm}
+.meta{display:flex;justify-content:space-between;font-size:10.5pt;margin-bottom:2mm}
+table{width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:3mm}td,th{border:1px solid #000;padding:1mm;text-align:center;font-weight:normal}
+.hd td{height:9mm}.hd td.l{width:13%;font-weight:bold}.mt td{height:9.2mm}.mt th{font-weight:bold}
+.sig{display:flex;justify-content:space-between;font-size:10.5pt;margin-top:4mm}u{text-decoration:none;border-bottom:1px solid #000;padding:0 3mm}
+.bar{position:sticky;top:0;background:#eef1f6;padding:10px;text-align:center}.bar button{font-size:16px;padding:8px 24px}@media print{.bar{display:none}}
+</style></head><body><div class="bar"><button onclick="window.print()">打印</button></div>${pages.map(pg).join('')}</body></html>`;
+}
+function csv(b){
+  const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const L=[['X射线探伤评定记录'],...HF.map(([k,l])=>[l,b.h[k]||'']),[],['页','序号','底片编号',...DT,'缺陷定量','缺陷位置','级别','备注','录入时间']];
+  b.films.forEach((f,i)=>L.push([Math.floor(i/20)+1,i%20+1,f.no,...DT.map(t=>f.d.includes(t)?'√':''),f.q||(f.d.length?'':'无'),f.pos,R[f.g],f.note,new Date(f.t).toLocaleString('zh-CN')]));
+  return '﻿'+L.map(r=>r.map(q).join(',')).join('\r\n');
+}
+
+/* events */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const a=el.dataset.act,b=cur(),w=b.w;
+  if(a==='pass'){addFilm({d:[],q:'无',pos:'',g:1,note:''});render()}
+  else if(a==='def'){resetDr();dpOpen=true;render();$('#dq').focus()}
+  else if(a==='undo'){const f=b.films.pop();if(!f){toast('没有可撤销的记录');return}b.w={...f.w};editIdx=-1;resetDr();store();render();toast('已撤销 '+f.no)}
+  else if(a==='j+'||a==='j-'){w.j=Math.max(1,w.j+(a==='j+'?1:-1));w.n=1;store();renderNum()}
+  else if(a==='n+'||a==='n-'){w.n=Math.max(1,w.n+(a==='n+'?1:-1));store();renderNum()}
+  else if(a==='chip'){readDr();const t=el.dataset.t;dr.d=dr.d.includes(t)?dr.d.filter(x=>x!==t):[...dr.d,t];if(!dr.gt)dr.g=dr.d.some(x=>SEVERE.includes(x))?4:dr.d.length?2:1;renderDp()}
+  else if(a==='g'){readDr();dr.g=+el.dataset.g;dr.gt=true;renderDp()}
+  else if(a==='saveDef'){readDr();addFilm({d:[...dr.d],q:dr.q||(dr.d.length?'':'无'),pos:dr.pos,g:dr.g,note:dr.note});resetDr();render()}
+  else if(a==='cancel'){editIdx=-1;resetDr();render()}
+  else if(a==='edit'){const i=+el.dataset.i,f=b.films[i];editIdx=i;delArm=false;dr={d:[...f.d],q:f.q==='无'?'':f.q,pos:f.pos,g:f.g,note:f.note,gt:true};dpOpen=true;render();$('#fno').value=f.no;$('#dp').scrollIntoView({block:'nearest',behavior:'smooth'})}
+  else if(a==='saveEdit'){readDr();const f=b.films[editIdx];Object.assign(f,{no:$('#fno').value.trim()||f.no,d:[...dr.d],q:dr.q||(dr.d.length?'':'无'),pos:dr.pos,g:dr.g,note:dr.note});store();toast('已保存修改');editIdx=-1;resetDr();render()}
+  else if(a==='del'){if(!delArm){delArm=true;renderDp();return}const f=b.films.splice(editIdx,1)[0];store();toast('已删除 '+f.no);editIdx=-1;resetDr();render()}
+  else if(a==='head')headM();
+  else if(a==='books')booksM();
+  else if(a==='backup')backupM();
+  else if(a==='close')closeM();
+  else if(a==='hsave'){b.h=Object.assign(b.h,readHead());store();closeM();render();toast('表头已保存')}
+  else if(a==='tsave'){const h=readHead();const name=[h.name,h.spec&&'Φ'.concat(h.spec.replace(/^[Φφ]/,'')),h.mat].filter(Boolean).join(' ')||'未命名模板';const t={name,h:{}};['name','code','mat','spec','film','screen','iqi','kv','exp','ev','evl','rv','rvl'].forEach(k=>{if(h[k])t.h[k]=h[k]});S.tpls=S.tpls.filter(x=>x.name!==name);S.tpls.unshift(t);store();toast('已存为模板：'+name)}
+  else if(a==='pick'){S.cur=el.dataset.id;editIdx=-1;resetDr();store();closeM();render()}
+  else if(a==='nb'){const h={...b.h};delete h.wt;delete h.code;newBatch(h);editIdx=-1;resetDr();closeM();render();headM()}
+  else if(a==='rm'){const x=S.batches.find(y=>y.id===el.dataset.id);if(!x.armed){S.batches.forEach(y=>delete y.armed);x.armed=true;booksM();return}S.batches=S.batches.filter(y=>y!==x);if(S.cur===x.id)S.cur=S.batches[0]?.id||null;store();editIdx=-1;resetDr();render();booksM()}
+  else if(a==='copy'){try{navigator.clipboard.writeText(JSON.stringify(S)).then(()=>toast('已复制'),()=>toast('复制没成功，可以手动全选复制'))}catch(err){toast('复制没成功，可以手动全选复制')}}
+  else if(a==='xjson')dl(`评片记录备份_${today()}.json`,JSON.stringify(S),'application/json');
+  else if(a==='restore'){try{const o=JSON.parse($('#bin').value);if(!o||!Array.isArray(o.batches))throw 0;S=o;if(!S.tpls)S.tpls=[];store();closeM();editIdx=-1;resetDr();render();toast('已恢复')}catch(err){toast('内容不对，没有恢复')}}
+  else if(a==='xhtml'){if(!b.films.length){toast('还没有记录可以导出');return}dl(fname(b,'html'),printDoc(b),'text/html')}
+  else if(a==='xcsv'){if(!b.films.length){toast('还没有记录可以导出');return}dl(fname(b,'csv'),csv(b),'text/csv')}
+});
+$('#mid').addEventListener('input',e=>{cur().w.mid=e.target.value.trim()||'1B';store();if(editIdx<0)$('#fno').value=compose(cur().w)});
+$('#per').addEventListener('input',e=>{cur().w.per=Math.max(0,parseInt(e.target.value)||0);store()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeM()});
+if(!canSave)$('#warn').hidden=false;
+render();
+}
+</script>
+</body>
+</html>

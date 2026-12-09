@@ -152,10 +152,11 @@ tr.pg td{height:34px;font-size:13px;color:var(--mute);background:light-dark(#f7f
   <div class="tw" id="tw"></div>
   <div class="ex">
     <button class="pri" data-act="xhtml">导出打印表格</button>
+    <button class="pri" data-act="xlab">导出底片标签</button>
     <button data-act="xcsv">导出 Excel (CSV)</button>
     <button data-act="backup">备份 / 恢复</button>
   </div>
-  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张。点列表里任意一行可以修改。</p>
+  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。</p>
 </section>
 </main>
 
@@ -366,6 +367,19 @@ table{width:100%;border-collapse:collapse;font-size:10pt;margin-bottom:3mm}td,th
 .bar{position:sticky;top:0;background:#eef1f6;padding:10px;text-align:center}.bar button{font-size:16px;padding:8px 24px}@media print{.bar{display:none}body{padding:0}}
 </style></head><body><div class="bar"><button onclick="window.print()">打印</button></div>${pages.map(pg).join('')}</body></html>`;
 }
+function labelDoc(b){
+  const h=b.h,F=b.films,pages=[];for(let i=0;i<F.length;i+=24)pages.push(F.slice(i,i+24));
+  const lab=f=>`<div class="lb"><div class="hd"><b>${esc(f.no)}</b><span class="g">${R[f.g]}级</span></div><div class="r">${esc(f.d.length?f.d.join('、')+' '+qTxt(f):'无缺陷')}${f.p?'<br>位置 '+esc(posTxt(f.p))+' mm':''}${f.note?'<br>'+esc(f.note):''}</div><div class="m">${esc([h.name,h.date].filter(Boolean).join(' · '))}<span>评定：${esc(h.ev||'')}</span></div></div>`;
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>底片标签 ${esc(h.wt||h.name||'')}</title><style>
+@page{size:A4;margin:0}body{margin:0;background:#e9ecf1;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#000}
+.pg{width:210mm;height:297mm;margin:0 auto 6mm;background:#fff;display:grid;grid-template-columns:repeat(3,70mm);grid-template-rows:repeat(8,37.125mm);page-break-after:always;overflow:hidden}.pg:last-child{page-break-after:auto}
+.lb{padding:3mm 4mm;display:flex;flex-direction:column;gap:1mm;outline:1px dashed #c9ced6;overflow:hidden}
+.hd{display:flex;justify-content:space-between;align-items:baseline}.hd b{font-size:15pt}.g{font-size:14pt;font-weight:700}
+.r{font-size:9.5pt;line-height:1.3;flex:1}.m{font-size:8pt;color:#333;display:flex;justify-content:space-between;gap:2mm}.m span{min-width:20mm}
+.bar{position:sticky;top:0;background:#fff;padding:10px;text-align:center;font-size:14px;z-index:2}.bar button{font-size:16px;padding:8px 24px;margin-left:8px}
+@media print{body{background:#fff}.bar{display:none}.pg{margin:0}.lb{outline:0}}
+</style></head><body><div class="bar">按 A4 不干胶 3×8（24 格，每格 70×37mm）排版<button onclick="window.print()">打印</button></div>${pages.map(p=>`<section class="pg">${p.map(lab).join('')}</section>`).join('')}</body></html>`;
+}
 function csv(b){
   const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const L=[['X射线探伤评定记录'],...HF.map(([k,l])=>[l,b.h[k]||'']),[],['页','序号','底片编号',...DT,'缺陷定量','缺陷位置(mm)','级别','备注','录入时间']];
@@ -420,6 +434,7 @@ document.addEventListener('click',e=>{
   else if(a==='xjson')dl(`评片记录备份_${today()}.json`,JSON.stringify(S),'application/json');
   else if(a==='restore'){try{const o=JSON.parse($('#bin').value);if(!o||!Array.isArray(o.batches))throw 0;S=o;if(!S.tpls)S.tpls=[];S.batches.forEach(b=>{b.w=mig(b.w)});store();closeM();editIdx=-1;resetDr();render();toast('已恢复')}catch(err){toast('内容不对，没有恢复')}}
   else if(a==='xhtml'){if(!b.films.length){toast('还没有记录可以导出');return}dl(fname(b,'html'),printDoc(b),'text/html')}
+  else if(a==='xlab'){if(!b.films.length){toast('还没有记录可以导出');return}dl(`底片标签_${b.h.wt||b.h.name||'未命名'}_${b.h.date||today()}.html`,labelDoc(b),'text/html')}
   else if(a==='xcsv'){if(!b.films.length){toast('还没有记录可以导出');return}dl(fname(b,'csv'),csv(b),'text/csv')}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeM()});

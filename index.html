@@ -156,7 +156,7 @@ tr.pg td{height:34px;font-size:13px;color:var(--mute);background:light-dark(#f7f
     <button data-act="xcsv">导出 Excel (CSV)</button>
     <button data-act="backup">备份 / 恢复</button>
   </div>
-  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第5版</p>
+  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第6版</p>
 </section>
 </main>
 
@@ -209,9 +209,10 @@ const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSav
 const newBatch=(h,w)=>{const b={id:Date.now().toString(36),h:Object.assign({},h||{},{date:today()}),films:[],w:w?{...w,i:0}:W0()};S.batches.unshift(b);S.cur=b.id;store();return b};
 const cur=()=>S.batches.find(b=>b.id===S.cur)||newBatch();
 const sufs=w=>{const s=SCH[w.sch]||SCH.ab;return w.sch==='none'?s.s:s.s.slice(0,w.per||s.s.length)};
-const weld=w=>(w.pre?w.pre:'')+w.L+w.n;
+const weld=w=>(w.pre?w.pre:'')+w.L+(w.n?w.n:'');
+const nextWeld=w=>{if(w.n)w.n++;else w.pre=(w.pre||0)+1;w.i=0};
 const compose=w=>{const s=sufs(w)[w.i]||'';return weld(w)+(s?'-'+s:'')};
-const advance=w=>{const n=sufs(w).length;w.i++;if(w.sch==='none'||w.i>=n){w.n++;w.i=0}};
+const advance=w=>{const n=sufs(w).length;w.i++;if(w.sch==='none'||w.i>=n)nextWeld(w)};
 const sg=v=>v>0?'+'+v:String(v);
 const posTxt=p=>p?(p[0]===p[1]?sg(p[0]):sg(p[0])+'~'+sg(p[1])):'';
 const qTxt=f=>{const a=[];if(f.pts)a.push(f.pts+'点');if(f.len)a.push('L≤'+f.len+'mm');return a.join(' ')||(f.d.length?'':'无')};
@@ -232,7 +233,7 @@ function renderHead(){
 function renderNum(){
   const w=W();
   $('#fno').textContent=compose(w);
-  $('#pv').textContent=w.pre||'无';$('#nv').textContent=w.n;
+  $('#pv').textContent=w.pre||'无';$('#nv').textContent=w.n||'无';
   $('#lets').innerHTML=LETS.map(l=>`<button class="chip" data-act="let" data-l="${l}" aria-pressed="${w.L===l}">${l}</button>`).join('');
   const ss=sufs(w);
   $('#schLbl').innerHTML=`<button class="chip" data-act="sch" style="min-height:32px;font-size:13px">格式：${esc(SCH[w.sch].l)}${w.sch==='none'?'':' · 每口 '+w.per+' 张'} · 改</button>`;
@@ -397,10 +398,10 @@ document.addEventListener('click',e=>{
   const shift=d=>{if(!dr.p)dr.p=[0,pw()];dr.p=[dr.p[0]+d,dr.p[1]+d];renderRuler()};
   if(a==='pass'){addFilm({d:[],pts:0,len:0,p:null,g:1,note:''});render()}
   else if(a==='def'){resetDr();dpOpen=true;render();$('#dp').scrollIntoView({block:'nearest',behavior:'smooth'})}
-  else if(a==='nextw'){w.n++;w.i=0;store();renderNum();toast('下一道：'+weld(w))}
+  else if(a==='nextw'){nextWeld(w);store();renderNum();toast('下一道：'+weld(w))}
   else if(a==='undo'){const f=b.films.pop();if(!f){toast('没有可撤销的记录');return}b.w={...f.w};editIdx=-1;resetDr();store();render();toast('已撤销 '+f.no)}
   else if(a==='pre+'||a==='pre-'){w.pre=Math.max(0,(w.pre||0)+(a==='pre+'?1:-1));w.i=0;store();renderNum()}
-  else if(a==='n+'||a==='n-'){w.n=Math.max(1,w.n+(a==='n+'?1:-1));w.i=0;store();renderNum()}
+  else if(a==='n+'||a==='n-'){w.n=Math.max(0,(w.n||0)+(a==='n+'?1:-1));w.i=0;store();renderNum()}
   else if(a==='let'){w.L=el.dataset.l;w.i=0;store();renderNum()}
   else if(a==='suf'){w.i=+el.dataset.i;store();renderNum()}
   else if(a==='sch')schM();

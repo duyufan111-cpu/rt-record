@@ -156,7 +156,7 @@ tr.pg td{height:34px;font-size:13px;color:var(--mute);background:light-dark(#f7f
     <button data-act="xcsv">导出 Excel (CSV)</button>
     <button data-act="backup">备份 / 恢复</button>
   </div>
-  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第4版</p>
+  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第5版</p>
 </section>
 </main>
 
@@ -192,7 +192,8 @@ const R=['','Ⅰ','Ⅱ','Ⅲ','Ⅳ'];
 const DT=['裂纹','未焊透','未熔合','圆形缺陷','条形缺陷','其它'];
 const SEVERE=['裂纹','未焊透','未熔合'];
 const LETS=['A','B','C','D','J'];
-const SCH={ab:{l:'1A 1B 2A 2B…',s:['1A','1B','2A','2B','3A','3B','4A','4B']},b:{l:'1B-1 1B-2…',s:['1B-1','1B-2','1B-3','1B-4','1B-5','1B-6','1B-7','1B-8']},n:{l:'1 2 3…',s:['1','2','3','4','5','6','7','8']},none:{l:'不加片号',s:['']}};
+const NS=[...Array(16)].map((_,i)=>i+1);
+const SCH={ab:{l:'1A 1B 2A 2B…',s:NS.slice(0,8).flatMap(i=>[i+'A',i+'B'])},b:{l:'1B-1 1B-2…',s:NS.map(i=>'1B-'+i)},n:{l:'1 2 3…',s:NS.map(String)},none:{l:'不加片号',s:['']}};
 const NOTES=['返修','复拍','返修后复拍'];
 const RANGE=100;
 const HF=[['wt','委托单号'],['date','评定日期'],['name','产品名称'],['code','产品编号'],['mat','材质'],['spec','规格 (mm)'],['film','胶片类型'],['screen','增感'],['iqi','象质指数'],['kv','管电压 (kV)'],['exp','曝光量 (mA·min)'],['ev','评定人'],['evl','评定人级别'],['rv','审核人'],['rvl','审核人级别']];
@@ -310,7 +311,7 @@ function schM(){
   const w=W();
   openM(`<h2>片号格式</h2>
   <h3>编号长什么样</h3><div class="chips">${Object.entries(SCH).map(([k,v])=>`<button class="opt" data-act="schset" data-k="${k}" aria-pressed="${w.sch===k}">${esc(v.l)}</button>`).join('')}</div>
-  <h3>每道焊口拍几张（拍完自动跳到下一道）</h3><div class="chips">${[1,2,3,4,5,6,8].map(n=>`<button class="opt" data-act="perset" data-n="${n}" aria-pressed="${w.per===n}">${n} 张</button>`).join('')}</div>
+  <h3>每道焊口拍几张（拍完自动跳到下一道）</h3><div class="chips">${[1,2,3,4,5,6,8,10,12,14,16].map(n=>`<button class="opt" data-act="perset" data-n="${n}" aria-pressed="${w.per===n}">${n} 张</button>`).join('')}</div>
   <p class="mute" style="font-size:14px">例：${esc(compose({...w,i:0}))}。张数不固定也没关系，随时点「下一道焊口」。</p>
   <div class="bar"><button class="pri" data-act="close">好了</button></div>`);
 }

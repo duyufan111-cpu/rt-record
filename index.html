@@ -156,7 +156,7 @@ tr.pg td{height:34px;font-size:13px;color:var(--mute);background:light-dark(#f7f
     <button data-act="xcsv">导出 Excel (CSV)</button>
     <button data-act="backup">备份 / 恢复</button>
   </div>
-  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第6版</p>
+  <p class="note">数据存在这台设备的浏览器里。打印表格按纸质"X射线探伤评定记录"排版，每页 20 张；底片标签按 A4 不干胶 24 格排版，贴在底片袋上。点列表里任意一行可以修改。<br>版本：12月8日 第7版</p>
 </section>
 </main>
 
@@ -198,7 +198,7 @@ const NOTES=['返修','复拍','返修后复拍'];
 const RANGE=100;
 const HF=[['wt','委托单号'],['date','评定日期'],['name','产品名称'],['code','产品编号'],['mat','材质'],['spec','规格 (mm)'],['film','胶片类型'],['screen','增感'],['iqi','象质指数'],['kv','管电压 (kV)'],['exp','曝光量 (mA·min)'],['ev','评定人'],['evl','评定人级别'],['rv','审核人'],['rvl','审核人级别']];
 const KEY='rt-eval-v1';
-const W0=()=>({pre:1,L:'A',n:1,sch:'ab',i:0,per:6});
+const W0=()=>({pre:1,L:'A',n:1,sch:'ab',i:0,per:0});
 let S=null,canSave=true;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){canSave=false}
 if(!S||!Array.isArray(S.batches))S={batches:[],cur:null,tpls:[{name:'集箱 Φ133×16 / 20G',h:{name:'集箱',mat:'20G',spec:'Φ133×16',film:'柯达AA400',screen:'铅箔',iqi:'11#',kv:'200'}}]};
@@ -236,7 +236,7 @@ function renderNum(){
   $('#pv').textContent=w.pre||'无';$('#nv').textContent=w.n||'无';
   $('#lets').innerHTML=LETS.map(l=>`<button class="chip" data-act="let" data-l="${l}" aria-pressed="${w.L===l}">${l}</button>`).join('');
   const ss=sufs(w);
-  $('#schLbl').innerHTML=`<button class="chip" data-act="sch" style="min-height:32px;font-size:13px">格式：${esc(SCH[w.sch].l)}${w.sch==='none'?'':' · 每口 '+w.per+' 张'} · 改</button>`;
+  $('#schLbl').innerHTML=`<button class="chip" data-act="sch" style="min-height:32px;font-size:13px">格式：${esc(SCH[w.sch].l)}${w.sch==='none'?'':w.per?' · 每口 '+w.per+' 张':' · 张数不固定'} · 改</button>`;
   $('#sufs').innerHTML=w.sch==='none'?'<span class="mute" style="font-size:14px">编号只有焊口号</span>':ss.map((s,i)=>`<button class="chip${i<w.i?' done':''}" data-act="suf" data-i="${i}" aria-pressed="${i===w.i}">${s}</button>`).join('');
   const m=$('#mode');m.hidden=editIdx<0;m.textContent=editIdx<0?'':`正在修改第 ${editIdx+1} 张（第 ${Math.floor(editIdx/20)+1} 页第 ${editIdx%20+1} 行）`;
   $('#passBtn').hidden=editIdx>=0;$('#row3').hidden=editIdx>=0;
@@ -312,8 +312,8 @@ function schM(){
   const w=W();
   openM(`<h2>片号格式</h2>
   <h3>编号长什么样</h3><div class="chips">${Object.entries(SCH).map(([k,v])=>`<button class="opt" data-act="schset" data-k="${k}" aria-pressed="${w.sch===k}">${esc(v.l)}</button>`).join('')}</div>
-  <h3>每道焊口拍几张（拍完自动跳到下一道）</h3><div class="chips">${[1,2,3,4,5,6,8,10,12,14,16].map(n=>`<button class="opt" data-act="perset" data-n="${n}" aria-pressed="${w.per===n}">${n} 张</button>`).join('')}</div>
-  <p class="mute" style="font-size:14px">例：${esc(compose({...w,i:0}))}。张数不固定也没关系，随时点「下一道焊口」。</p>
+  <h3>每道焊口拍几张</h3><div class="chips">${[0,2,4,6,8,10,12].map(n=>`<button class="opt" data-act="perset" data-n="${n}" aria-pressed="${(w.per||0)===n}">${n?n+' 张（拍完自动换口）':'不固定（推荐）'}</button>`).join('')}</div>
+  <p class="mute" style="font-size:14px">例：${esc(compose({...w,i:0}))}。选「不固定」时，片号一直往后排（1A 1B 2A 2B 3A…），这道口拍完了点一下「下一道焊口」就行。</p>
   <div class="bar"><button class="pri" data-act="close">好了</button></div>`);
 }
 function booksM(){
@@ -406,7 +406,7 @@ document.addEventListener('click',e=>{
   else if(a==='suf'){w.i=+el.dataset.i;store();renderNum()}
   else if(a==='sch')schM();
   else if(a==='schset'){w.sch=el.dataset.k;w.i=0;store();renderNum();schM()}
-  else if(a==='perset'){w.per=+el.dataset.n;if(w.i>=w.per)w.i=0;store();renderNum();schM()}
+  else if(a==='perset'){w.per=+el.dataset.n;if(w.per&&w.i>=w.per)w.i=0;store();renderNum();schM()}
   else if(a==='dt'){const t=el.dataset.t;dr.d=dr.d.includes(t)?dr.d.filter(x=>x!==t):[...dr.d,t];
     if(dr.d.includes('圆形缺陷')&&!dr.pts)dr.pts=1;if(dr.d.some(x=>x!=='圆形缺陷')&&!dr.len)dr.len=3;
     if(!dr.gt)dr.g=dr.d.some(x=>SEVERE.includes(x))?4:1;renderDp()}

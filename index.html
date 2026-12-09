@@ -98,7 +98,7 @@ input,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;b
 .rl .sg{position:absolute;top:24px;height:14px;background:#f7cfdc;border-radius:4px;min-width:6px;box-shadow:0 0 0 2px #0f1319}
 .pv{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px}
 .pv b{font-size:22px;color:#fff;font-variant-numeric:tabular-nums;min-width:6em}
-.pv .st button{min-width:40px;font-size:15px}
+.pv .st button{min-width:40px;font-size:15px}.pv .st .chips{gap:4px}.pv .st .chip{min-width:44px;padding:0 8px}
 .seg{display:flex;gap:6px}.seg button{flex:1;background:#1d232d;border-color:#2e3743;color:#dfe5ee;font-size:18px}
 .seg button[aria-pressed=true]{background:#2f56d0;border-color:#2f56d0;color:#fff;font-weight:700}
 .hint{font-size:13px;color:#ffc2d4;margin:8px 0 0;min-height:1.2em}
@@ -111,11 +111,11 @@ input,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;b
     <h2>缺陷情况</h2>
     <div class="blk"><div class="t"><span>缺陷类型（可多选）</span></div><div class="chips" id="dts"></div></div>
     <div class="blk" id="qblk"><div class="t"><span>缺陷定量</span></div><div class="qrow" id="qrow"></div></div>
-    <div class="blk"><div class="t"><span>缺陷位置：在标尺上点两下，选起点和终点（mm）</span></div>
+    <div class="blk"><div class="t"><span>缺陷位置：在标尺上点一下起点，自动加上区间宽度（mm）</span></div>
       <div class="rl" id="rl" role="button" aria-label="缺陷位置标尺"></div>
       <div class="pv"><b id="ptxt"></b>
-        <div class="st">起<button data-act="pa-">−5</button><button data-act="pa+">+5</button></div>
-        <div class="st">止<button data-act="pb-">−5</button><button data-act="pb+">+5</button></div>
+        <div class="st">宽度<span class="chips" id="pws"></span></div>
+        <div class="st">移动<button data-act="pm-">−5</button><button data-act="pm+">+5</button></div>
         <button class="chip" data-act="pclr">清除</button>
       </div>
     </div>
@@ -219,6 +219,7 @@ let dr,editIdx=-1,ew=null,dpOpen=false,delArm=false,pStage=0;
 const resetDr=()=>{dr={d:[],pts:0,len:0,p:null,g:1,note:'',gt:false};dpOpen=false;delArm=false;pStage=0};
 resetDr();
 const W=()=>editIdx>=0?ew:cur().w;
+const pw=()=>S.pw||10;
 
 const toastEl=$('#toast');let tt;
 const toast=m=>{toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),1800)};
@@ -244,7 +245,8 @@ function renderRuler(){
   const stp=rl.clientWidth&&rl.clientWidth<520?50:20;for(let v=-RANGE;v<=RANGE;v+=stp)h+=`<span class="tk" style="left:${X(v)}%">${v>0?'+'+v:v}</span>`;
   if(dr.p){const a=Math.max(-RANGE,Math.min(RANGE,dr.p[0])),b=Math.max(-RANGE,Math.min(RANGE,dr.p[1]));h+=`<div class="sg" style="left:${X(a)}%;width:calc(${X(b)-X(a)}% + 6px);margin-left:-3px"></div>`}
   rl.innerHTML=h;
-  $('#ptxt').textContent=dr.p?posTxt(dr.p)+' mm'+(pStage===1?'（再点终点）':''):'未标位置';
+  $('#ptxt').textContent=dr.p?posTxt(dr.p)+' mm':'未标位置';
+  $('#pws').innerHTML=[5,10,15,20].map(n=>`<button class="chip" data-act="pw" data-n="${n}" aria-pressed="${pw()===n}">${n}</button>`).join('');
 }
 function renderDp(){
   $('#dp').hidden=!dpOpen;if(!dpOpen)return;
@@ -286,7 +288,7 @@ const fromDr=()=>({d:[...dr.d],pts:dr.d.includes('圆形缺陷')?dr.pts:0,len:dr
 $('#rl').addEventListener('click',e=>{
   const r=e.currentTarget.getBoundingClientRect();
   let v=Math.round(((e.clientX-r.left)/r.width*100-50)/46*RANGE/5)*5;v=Math.max(-RANGE,Math.min(RANGE,v));
-  if(pStage!==1){dr.p=[v,v];pStage=1}else{dr.p=[Math.min(dr.p[0],v),Math.max(dr.p[0],v)];pStage=2}
+  dr.p=[v,v+pw()];
   renderRuler();
 });
 
@@ -391,7 +393,7 @@ function csv(b){
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]');if(!el)return;
   const a=el.dataset.act,b=cur(),w=W();
-  const nudge=(k,d)=>{if(!dr.p)dr.p=[0,0];dr.p[k]+=d;if(dr.p[0]>dr.p[1])dr.p=[dr.p[1],dr.p[0]];pStage=2;renderRuler()};
+  const shift=d=>{if(!dr.p)dr.p=[0,pw()];dr.p=[dr.p[0]+d,dr.p[1]+d];renderRuler()};
   if(a==='pass'){addFilm({d:[],pts:0,len:0,p:null,g:1,note:''});render()}
   else if(a==='def'){resetDr();dpOpen=true;render();$('#dp').scrollIntoView({block:'nearest',behavior:'smooth'})}
   else if(a==='nextw'){w.n++;w.i=0;store();renderNum();toast('下一道：'+weld(w))}
@@ -408,7 +410,8 @@ document.addEventListener('click',e=>{
     if(!dr.gt)dr.g=dr.d.some(x=>SEVERE.includes(x))?4:1;renderDp()}
   else if(a==='pt+'||a==='pt-'){dr.pts=Math.max(1,dr.pts+(a==='pt+'?1:-1));renderDp()}
   else if(a==='ln+'||a==='ln-'){dr.len=Math.max(1,(dr.len||3)+(a==='ln+'?1:-1));renderDp()}
-  else if(a==='pa-')nudge(0,-5);else if(a==='pa+')nudge(0,5);else if(a==='pb-')nudge(1,-5);else if(a==='pb+')nudge(1,5);
+  else if(a==='pm-')shift(-5);else if(a==='pm+')shift(5);
+  else if(a==='pw'){S.pw=+el.dataset.n;store();if(dr.p)dr.p[1]=dr.p[0]+pw();renderRuler()}
   else if(a==='pclr'){dr.p=null;pStage=0;renderRuler()}
   else if(a==='g'){dr.g=+el.dataset.g;dr.gt=true;renderDp()}
   else if(a==='note'){dr.note=dr.note===el.dataset.n?'':el.dataset.n;renderDp()}
